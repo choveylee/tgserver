@@ -84,12 +84,9 @@ func StartGrpcServer(ctx context.Context, optionSet GrpcOption, port int) error 
 
 	tlog.I(ctx).Msgf("Start gRPC listener (address=%s)", listener.Addr())
 
-	timeout := optionSet.shutdownTimeout
-	if timeout == 0 {
-		timeout = defaultGracefulShutdownTimeout
-	}
+	instance := GrpcServer{grpcOption: optionSet, grpcServer: server}
 
-	return serveUntilShutdown(serverCtx, server, listener, timeout)
+	return instance.serveUntilShutdown(serverCtx, listener)
 }
 
 // newGrpcServer keeps recovery and telemetry outside caller-supplied chained
@@ -153,7 +150,13 @@ func newGrpcServer(ctx context.Context, optionSet GrpcOption) (_ *grpc.Server, e
 
 // serveUntilShutdown waits for a successful drain. After the deadline, running
 // handlers might ignore cancellation or block grpc.Stop itself.
-func serveUntilShutdown(ctx context.Context, server *grpc.Server, listener *shutdownListener, timeout time.Duration) error {
+func (instance *GrpcServer) serveUntilShutdown(ctx context.Context, listener *shutdownListener) error {
+	server := instance.grpcServer
+	timeout := instance.grpcOption.shutdownTimeout
+	if timeout == 0 {
+		timeout = defaultGracefulShutdownTimeout
+	}
+
 	serveResult := make(chan error, 1)
 	go func() {
 		serveResult <- server.Serve(listener)
@@ -298,5 +301,9 @@ func validateServiceMethods(description *grpc.ServiceDesc) error {
 
 // GetServiceInfo makes the startup registrar compatible with gRPC reflection.
 func (registry *serviceRegistry) GetServiceInfo() map[string]grpc.ServiceInfo {
+	// gRPC reads its service map without locking during registration.
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+
 	return registry.server.GetServiceInfo()
 }

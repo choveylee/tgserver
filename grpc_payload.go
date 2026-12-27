@@ -104,9 +104,10 @@ func redactProtoMessage(message protoreflect.Message) {
 	})
 }
 
+// sensitivePayloadName matches credential fields and map keys across naming conventions.
 func sensitivePayloadName(name string) bool {
 	normalized := sensitiveNameSeparators.Replace(strings.ToLower(name))
-	for _, keyword := range [...]string{"password", "passwd", "token", "secret", "authorization", "cookie", "apikey", "privatekey", "credential"} {
+	for _, keyword := range [...]string{"password", "passwd", "pwd", "passphrase", "token", "secret", "authorization", "cookie", "apikey", "accesskey", "privatekey", "credential", "sessionid"} {
 		if strings.Contains(normalized, keyword) {
 			return true
 		}
